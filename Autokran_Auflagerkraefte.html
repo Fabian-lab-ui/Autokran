@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Autokran Auflagerkräfte</title>
+<meta name="claude:search" content="Interaktives Statikmodell eines Autokrans mit zwei Abstützungen A und B. Mit Schiebereglern stellt man Eigengewicht, Last und Abstände ein und sieht die Auflagerkräfte FA und FB live berechnet, mit Momentengleichung und Kippwarnung. Technische Zeichnung mit Kraftpfeilen und Bemaßung, ähnlich einem Tafelbild zur Technischen Mechanik.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111,#e8eaee);--mut:light-dark(#5a6270,#9aa3b2);--line:light-dark(#d8dce3,#2a3140);--red:#e6261f;--blue:#0a5cff;--amb:#ffb400;--grn:#00a05a;--panel:light-dark(#f3f5f8,#161b24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:clamp(28px,4.5vw,44px);line-height:1.05;margin:0 0 6px;font-weight:800}
+p.sub{margin:0 0 18px;color:var(--mut)}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+svg{width:100%;height:auto;display:block;background:var(--panel);border-radius:10px}
+.ctl{background:var(--panel);border-radius:10px;padding:16px}
+label{display:block;margin:0 0 14px}
+label span{display:flex;justify-content:space-between;font-weight:600}
+label b{color:var(--blue)}
+input[type=range]{width:100%;height:44px;accent-color:var(--blue)}
+.res{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+.res div{background:var(--panel);border-radius:10px;padding:12px 14px}
+.res small{display:block;color:var(--mut);font-size:14px}
+.res strong{font-size:34px;line-height:1.1;font-weight:800}
+.warn{display:none;background:var(--red);color:#fff;border-radius:10px;padding:12px 14px;font-weight:600;margin-bottom:12px}
+.warn.on{display:block}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:8px;border:2px solid var(--blue);background:transparent;color:var(--ink);cursor:pointer;margin:0 8px 8px 0}
+button:focus-visible,input:focus-visible{outline:3px solid var(--amb);outline-offset:2px}
+#weg{display:none;background:var(--panel);border-radius:10px;padding:14px 16px;font-size:16px}
+#weg.on{display:block}
+#weg p{margin:6px 0}
+.note{color:var(--mut);font-size:13px;margin-top:6px}
+svg text{font-family:Figtree,sans-serif;fill:var(--ink)}
+</style></head><body><main>
+<h1>Autokran: Auflagerkräfte F<sub>A</sub> und F<sub>B</sub></h1>
+<p class="sub">Regler verschieben, die Stützkräfte werden live über Momentengleichgewicht berechnet.</p>
+<div class="grid">
+<div>
+<svg id="sv" viewBox="-1800 -10600 15600 15400" role="img" aria-label="Kranskizze mit Kräften und Maßen"></svg>
+<div class="res">
+<div><small>Stützkraft F<sub>A</sub></small><strong id="fa"></strong></div>
+<div><small>Stützkraft F<sub>B</sub></small><strong id="fb"></strong></div>
+</div>
+<div class="warn" id="warn"></div>
+</div>
+<div class="ctl">
+<label><span>Eigengewicht F<sub>1</sub> <b id="v1"></b></span><input id="F1" type="range" min="10" max="500" step="1" value="50"></label>
+<label><span>Last F<sub>2</sub> <b id="v2"></b></span><input id="F2" type="range" min="0" max="60" step="1" value="20"></label>
+<label><span>Abstand F<sub>1</sub> bis B <b id="v3"></b></span><input id="a1" type="range" min="500" max="4500" step="100" value="2500"></label>
+<label><span>Ausladung B bis F<sub>2</sub> <b id="v4"></b></span><input id="a2" type="range" min="500" max="6000" step="100" value="3000"></label>
+<label><span>Stützweite A bis B <b id="v5"></b></span><input id="l" type="range" min="4000" max="7000" step="100" value="5000"></label>
+<button id="bw">Lösungsweg zeigen</button><button id="br">Werte der Aufgabe</button>
+<p class="note">Last 20 kN und Maße aus der Aufgabe. F<sub>1</sub> = 50 kN ist ein Beispielwert, im Foto nicht lesbar.</p>
+</div>
+</div>
+<div id="weg"></div>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const ids=['F1','F2','a1','a2','l'];
+const def={F1:50,F2:20,a1:2500,a2:3000,l:5000};
+const f=x=>(Math.round(x*100)/100).toLocaleString('de-DE');
+const mm=x=>x.toLocaleString('de-DE')+' mm';
+function arrow(x,y1,y2,c,w){const d=y2>y1?1:-1,h=380*d;return `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2-h*0.9}" stroke="${c}" stroke-width="${w}"/><polygon points="${x-180},${y2-h} ${x+180},${y2-h} ${x},${y2}" fill="${c}"/>`}
+function dim(x1,x2,y,t){return `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="currentColor" stroke-width="30"/><line x1="${x1}" y1="${y-200}" x2="${x1}" y2="${y+200}" stroke="currentColor" stroke-width="30"/><line x1="${x2}" y1="${y-200}" x2="${x2}" y2="${y+200}" stroke="currentColor" stroke-width="30"/><polygon points="${x1},${y} ${x1+260},${y-90} ${x1+260},${y+90}" fill="currentColor"/><polygon points="${x2},${y} ${x2-260},${y-90} ${x2-260},${y+90}" fill="currentColor"/><text x="${(x1+x2)/2}" y="${y-110}" text-anchor="middle" font-size="420">${t}</text>`}
+function draw(){
+ const v={};ids.forEach(k=>v[k]=+$(k).value);
+ const {F1,F2,a1,a2,l}=v;
+ const FA=(F1*a1-F2*a2)/l, FB=F1+F2-FA;
+ $('v1').textContent=F1+' kN';$('v2').textContent=F2+' kN';$('v3').textContent=mm(a1);$('v4').textContent=mm(a2);$('v5').textContent=mm(l);
+ $('fa').textContent=f(FA)+' kN';$('fb').textContent=f(FB)+' kN';
+ $('fa').style.color=FA<0?'var(--red)':'var(--blue)';
+ const w=$('warn');
+ if(FA<0){w.className='warn on';w.textContent='F_A ist negativ: Stütze A müsste ziehen. Der Kran kippt um Punkt B!'}
+ else if(FA<0.15*(F1+F2)){w.className='warn on';w.style.background='var(--amb)';w.style.color='#111';w.textContent='Achtung: F_A ist sehr klein, der Kran steht nahe an der Kippgrenze.'}
+ else{w.className='warn';w.style.background='';w.style.color=''}
+ const xA=0,xB=l,x1=l-a1,x2=l+a2;
+ // Kran
+ const cx=l/2, Y='var(--amb)', D='light-dark(#4a5263,#8a93a3)', K='light-dark(#1b1f27,#05070a)', S='light-dark(#c9ced6,#b7bec9)', G='light-dark(#bfe0ff,#2b4a66)';
+ const piv=[cx-500,-3150], tipY=-8800;
+ const dx=x2-piv[0], dy=piv[1]-tipY, L=Math.hypot(dx,dy), ang=Math.atan2(-dy,dx)*180/Math.PI;
+ const tip=[x2,tipY];
+ const k=FA<0?Math.max(-6,FA/(F1+F2)*20):0;
+ const sc=s=>Math.max(500,Math.min(3400,400+Math.sqrt(s)*140));
+ const bh=Math.min(1800,Math.max(600,400+Math.sqrt(F2)*60));
+ const lt=-1300-bh;
+ let g=`<g style="color:var(--ink)">`;
+ g+=`<rect x="-1800" y="0" width="15600" height="4800" fill="var(--line)" opacity=".35"/><line x1="-1800" y1="0" x2="13800" y2="0" stroke="var(--mut)" stroke-width="40"/>`;
+ g+=`<g transform="rotate(${k} ${xB} 0)" stroke="${K}" stroke-width="30" stroke-linejoin="round">`;
+ // Abstützungen
+ [[xA,cx-900],[xB,cx+900]].forEach(([x,e])=>{
+  const a=Math.min(x,e),b=Math.max(x,e);
+  g+=`<rect x="${a}" y="-1560" width="${b-a}" height="240" fill="${D}"/>`;
+  g+=`<rect x="${x-110}" y="-1380" width="220" height="1240" fill="${S}"/><rect x="${x-160}" y="-1560" width="320" height="420" fill="${D}"/>`;
+  g+=`<rect x="${x-380}" y="-140" width="760" height="140" rx="30" fill="${D}"/>`;
+  for(let i=0;i<4;i++)g+=`<rect x="${x+(x<cx?160+i*150:-310-i*150)}" y="-1560" width="75" height="240" fill="${i%2?'#fff':'var(--red)'}" stroke="none"/>`;
+ });
+ // Fahrgestell
+ g+=`<rect x="${cx-2200}" y="-1700" width="4400" height="500" rx="60" fill="${D}"/>`;
+ [cx-1650,cx-700,cx+1650].forEach(w=>{
+  g+=`<path d="M${w-540} -1200 a540 540 0 0 1 1080 0" fill="none" stroke-width="60"/>`;
+  g+=`<circle cx="${w}" cy="-640" r="440" fill="${K}"/><circle cx="${w}" cy="-640" r="240" fill="${S}"/><circle cx="${w}" cy="-640" r="90" fill="${K}"/>`;
+ });
+ // Fahrerhaus
+ g+=`<path d="M${cx+1350} -1700 V-3050 H${cx+2050} L${cx+2400} -2300 V-1700 Z" fill="${Y}"/>`;
+ g+=`<path d="M${cx+1480} -2900 H${cx+1990} L${cx+2250} -2380 H${cx+1480} Z" fill="${G}"/>`;
+ // Drehkranz + Oberwagen
+ g+=`<rect x="${cx-1400}" y="-1950" width="2000" height="250" fill="${S}"/>`;
+ g+=`<rect x="${cx-3050}" y="-3000" width="1150" height="1050" rx="40" fill="${D}"/>`;
+ [-2740,-2480,-2220].forEach(y=>g+=`<line x1="${cx-3050}" y1="${y}" x2="${cx-1900}" y2="${y}"/>`);
+ g+=`<path d="M${cx-1900} -1950 H${cx+700} V-2700 L${cx-300} -3350 H${cx-1900} Z" fill="${Y}"/>`;
+ g+=`<rect x="${cx+550}" y="-3250" width="700" height="1300" rx="60" fill="${Y}"/><rect x="${cx+650}" y="-3120" width="500" height="620" rx="30" fill="${G}"/>`;
+ // Hubzylinder
+ const p=[piv[0]+0.4*dx,piv[1]-0.4*dy], c0=[cx+250,-2350], m=[c0[0]+(p[0]-c0[0])*0.55,c0[1]+(p[1]-c0[1])*0.55];
+ g+=`<line x1="${c0[0]}" y1="${c0[1]}" x2="${m[0]}" y2="${m[1]}" stroke-width="300" stroke-linecap="round"/><line x1="${c0[0]}" y1="${c0[1]}" x2="${m[0]}" y2="${m[1]}" stroke="${D}" stroke-width="230" stroke-linecap="round"/>`;
+ g+=`<line x1="${m[0]}" y1="${m[1]}" x2="${p[0]}" y2="${p[1]}" stroke-width="150" stroke-linecap="round"/><line x1="${m[0]}" y1="${m[1]}" x2="${p[0]}" y2="${p[1]}" stroke="${S}" stroke-width="90" stroke-linecap="round"/>`;
+ // Teleskopausleger
+ g+=`<g transform="translate(${piv[0]} ${piv[1]}) rotate(${ang})">`;
+ [[0.8,1,300],[0.6,0.84,400],[0.36,0.64,510],[-0.04,0.4,640]].forEach(([a,b,w])=>{
+  g+=`<rect x="${a*L}" y="${-w/2}" width="${(b-a)*L}" height="${w}" fill="${Y}"/><line x1="${a*L+120}" y1="${w/2-90}" x2="${b*L-120}" y2="${w/2-90}" stroke-width="20"/>`;
+ });
+ g+=`<circle cx="0" cy="0" r="170" fill="${S}"/><circle cx="${L}" cy="0" r="280" fill="${D}"/><circle cx="${L}" cy="0" r="100" fill="${S}"/></g>`;
+ // Seil, Hakenflasche, Last
+ g+=`<line x1="${x2-60}" y1="${tipY}" x2="${x2-60}" y2="${lt-1400}" stroke-width="25"/><line x1="${x2+60}" y1="${tipY}" x2="${x2+60}" y2="${lt-1400}" stroke-width="25"/>`;
+ g+=`<rect x="${x2-300}" y="${lt-1500}" width="600" height="650" rx="80" fill="${Y}"/><circle cx="${x2}" cy="${lt-1250}" r="150" fill="${S}"/>`;
+ g+=`<line x1="${x2}" y1="${lt-850}" x2="${x2}" y2="${lt-700}" stroke-width="70"/><path d="M${x2} ${lt-700} v120 a170 170 0 1 1 -170 170" fill="none" stroke-width="70"/>`;
+ g+=`<line x1="${x2}" y1="${lt-420}" x2="${x2-600}" y2="${lt}" stroke-width="25"/><line x1="${x2}" y1="${lt-420}" x2="${x2+600}" y2="${lt}" stroke-width="25"/>`;
+ g+=`<rect x="${x2-700}" y="${lt}" width="1400" height="${bh}" fill="light-dark(#b98a55,#7a5a38)"/><path d="M${x2-700} ${lt} L${x2+700} ${lt+bh} M${x2+700} ${lt} L${x2-700} ${lt+bh}" stroke-width="40"/><rect x="${x2-700}" y="${lt}" width="1400" height="${bh}" fill="none" stroke-width="60"/>`;
+ // Schwerpunkt
+ g+=`<circle cx="${x1}" cy="-2400" r="220" fill="#fff" stroke-width="40"/><path d="M${x1} -2400 V-2620 A220 220 0 0 1 ${x1+220} -2400 Z M${x1} -2400 V-2180 A220 220 0 0 1 ${x1-220} -2400 Z" fill="${K}" stroke="none"/>`;
+ g+=`</g>`;
+ // Kräfte
+ g+=arrow(x1,-2650-sc(F1),-2650,'var(--red)',90)+`<text x="${x1-300}" y="${-2650-sc(F1)+300}" font-size="480" font-weight="800" fill="var(--red)" text-anchor="end">F₁ = ${F1} kN</text>`;
+ if(F2>0){const yb=lt+bh/2;const r=x2>10000;g+=arrow(x2,yb,yb+sc(F2),'var(--red)',90)+`<text x="${r?x2-850:x2+850}" y="${yb+sc(F2)*0.7}" font-size="480" font-weight="800" fill="var(--red)" text-anchor="${r?'end':'start'}">F₂ = ${F2} kN</text>`}
+ const ca=FA<0?'var(--red)':'var(--blue)', rl=v=>Math.min(2400,sc(v));
+ g+=FA>=0?arrow(xA,rl(FA),0,ca,90):arrow(xA,0,rl(-FA),ca,90);
+ g+=`<text x="${xA-380}" y="900" font-size="480" font-weight="800" fill="${ca}" text-anchor="end">F<tspan font-size="320" dy="100">A</tspan></text>`;
+ g+=arrow(xB,rl(FB),0,'var(--blue)',90)+`<text x="${xB+380}" y="900" font-size="480" font-weight="800" fill="var(--blue)">F<tspan font-size="320" dy="100">B</tspan></text>`;
+ // Maße
+ g+=`<line x1="${x1}" y1="-2200" x2="${x1}" y2="3250" stroke="var(--mut)" stroke-width="20" stroke-dasharray="120 90"/>`;
+ g+=`<line x1="${x2}" y1="${lt+bh}" x2="${x2}" y2="4300" stroke="var(--mut)" stroke-width="20" stroke-dasharray="120 90"/>`;
+ g+=`<line x1="${xA}" y1="0" x2="${xA}" y2="4300" stroke="var(--mut)" stroke-width="20"/><line x1="${xB}" y1="0" x2="${xB}" y2="4300" stroke="var(--mut)" stroke-width="20"/>`;
+ g+=dim(x1,xB,3100,a1)+dim(xA,xB,4150,l)+dim(xB,x2,4150,a2);
+ g+=`</g>`;
+ $('sv').innerHTML=g;
+ $('weg').innerHTML=`<p><b>Drehpunkt B</b> (F<sub>B</sub> erzeugt dort kein Moment), linksdrehend positiv:</p>
+<p>ΣM<sub>B</sub> = 0: &nbsp; F<sub>A</sub> · ${l} mm + F<sub>2</sub> · ${a2} mm − F<sub>1</sub> · ${a1} mm = 0</p>
+<p>F<sub>A</sub> = (F<sub>1</sub> · ${a1} mm − F<sub>2</sub> · ${a2} mm) / ${l} mm = (${F1} kN · ${a1} mm − ${F2} kN · ${a2} mm) / ${l} mm = <b>${f(FA)} kN</b></p>
+<p>ΣF<sub>y</sub> = 0: &nbsp; F<sub>B</sub> = F<sub>1</sub> + F<sub>2</sub> − F<sub>A</sub> = ${F1} kN + ${F2} kN − ${f(FA)} kN = <b>${f(FB)} kN</b></p>
+<p>Kippgrenze (F<sub>A</sub> = 0): F<sub>2,max</sub> = F<sub>1</sub> · ${a1} / ${a2} = <b>${f(F1*a1/a2)} kN</b></p>`;
+}
+ids.forEach(k=>$(k).addEventListener('input',draw));
+$('bw').addEventListener('click',()=>{const w=$('weg');w.classList.toggle('on');$('bw').textContent=w.classList.contains('on')?'Lösungsweg ausblenden':'Lösungsweg zeigen'});
+$('br').addEventListener('click',()=>{ids.forEach(k=>$(k).value=def[k]);draw()});
+draw();
+}
+</script></body></html>
